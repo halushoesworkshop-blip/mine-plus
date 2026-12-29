@@ -109,35 +109,10 @@ export default function NewEventPage() {
         throw new Error(`Supabase保存拒否エラー: ${insertError.message}`);
       }
 
-      // 2. 🎉 [解決策] URL迷子を無くすため、ここから直接Discordへリクエストを送信！
-      // Vercelを介さないため、本番環境でも絶対に強制終了（凍結）しません。
-      const webhookUrl = "https://discord.com/api/webhooks/1518271470197801010/y3koHUYOHUyTXJ2ClLegv0oUPZBr70hb0yMhje9Fyv65Fq5ngxw1FNV2fU5c1jIxZ9ZH";
-      // ⚠️ 上記のURL部分（""の中身）だけ、あなたがDiscordで新しく作成した「最新のWebhook URL」に上書きしてください。
+      // Discord通知は公開イベントを起点とするDBの通知キューに一本化。
+      // ブラウザから通知先へ直接送信しない。
 
-      const message = {
-        embeds: [
-          {
-            title: "🤖 新着イベントのお知らせ",
-            color: 3066993,
-            fields: [
-              { name: "📌 イベント名", value: form.title.trim(), inline: false },
-              { name: "🏷 カテゴリ", value: categoryLabels[form.category], inline: true },
-              { name: "📍 開催場所", value: form.location.trim(), inline: true }
-            ],
-            footer: { text: "mine+ アプリシステム通知" },
-            timestamp: new Date().toISOString()
-          }
-        ]
-      };
-
-      // 直接シュート！
-      fetch(webhookUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(message)
-      }).catch((err) => console.error("Discord直通送信に失敗:", err));
-
-      // 3. 即座にホームへ戻る
+      // 即座にホームへ戻る
       router.push("/");
       router.refresh();
     } catch (err: any) {
