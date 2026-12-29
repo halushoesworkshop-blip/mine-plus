@@ -2,28 +2,10 @@ import Link from "next/link";
 import { createSupabaseServerClient } from "@/src/utils/supabase/server";
 import EventCalendar from "@/components/EventCalendar";
 import SiteHeader from "@/components/SiteHeader";
+import { formatTimelineEventDate, isUpcomingOrOngoing, tokyoDayKey } from "@/src/utils/eventDates";
 
 // 爆速表示のための設定（1秒間はキャッシュを使い回し、裏で最新に更新する）
 export const revalidate = 1;
-
-// 時間のズレと抜けを両方防ぐフォーマット関数（時間が入力されていない「任意」の状態に対応）
-function formatEventDate(dateString: string | null) {
-  // もし日付が入力されていなかったら（空っぽなら）「未定」と表示して処理を終わらせる
-  if (!dateString) return "未定";
-
-  const isUTC = dateString.includes('Z') || dateString.includes('+');
-  const safeDateString = isUTC ? dateString : dateString + '+09:00';
-  const date = new Date(safeDateString);
-
-  return new Intl.DateTimeFormat("ja-JP", {
-    timeZone: "Asia/Tokyo",
-    month: "short",
-    day: "numeric",
-    weekday: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
-}
 
 export default async function Home(props: { searchParams: Promise<{ category?: string }> }) {
   const supabase = await createSupabaseServerClient();
@@ -41,18 +23,9 @@ export default async function Home(props: { searchParams: Promise<{ category?: s
     ? allEvents.filter(event => event.category === selectedCategory)
     : allEvents;
 
-  // 🌟 3. 新規追加：タイムライン用に「今日以降」または「未定」のイベントだけを抽出する
-  const today = new Date();
-  today.setHours(0, 0, 0, 0); // 今日の00:00:00を基準にする
-
-  const timelineEvents = filteredEvents.filter(event => {
-    // 日付が「任意（未定）」で空っぽのものは、これからの予定として表示する
-    if (!event.start_at) return true;
-    
-    // 過去のイベントなら除外、今日以降なら表示する
-    const eventDate = new Date(event.start_at);
-    return eventDate >= today;
-  });
+  // 開催期間が今日に重なるイベントもタイムラインに表示する（日本時間）。
+  const todayKey = tokyoDayKey(new Date());
+  const timelineEvents = filteredEvents.filter(event => isUpcomingOrOngoing(event, todayKey));
 
   return (
     <div className="min-h-screen bg-[#F8F9FA] text-slate-900 font-sans selection:bg-lime-300">
@@ -65,7 +38,7 @@ export default async function Home(props: { searchParams: Promise<{ category?: s
           {/* カレンダーエリア */}
           <div className="w-full">
             {/* カレンダーには過去も含めた filteredEvents を渡す */}
-            <EventCalendar events={filteredEvents} />
+            <EventCalendar events={filteredEvents} todayKey={todayKey} />
           </div>
 
           {/* タイムラインエリア */}
@@ -94,7 +67,7 @@ export default async function Home(props: { searchParams: Promise<{ category?: s
                   </h3>
                   
                   <div className="flex flex-col gap-1 text-[9px] font-black text-slate-400 uppercase tracking-widest">
-                    <span className="flex items-center gap-2 italic">Date : {formatEventDate(event.start_at)}</span>
+                    <span className="flex items-center gap-2 italic flex-wrap">Date : {formatTimelineEventDate(event)}</span>
                     <span className="flex items-center gap-2 italic max-w-full truncate">Loc : {event.location}</span>
                   </div>
                 </Link>

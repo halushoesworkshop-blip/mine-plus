@@ -13,9 +13,22 @@ import {
   addDays,
   isSameMonth,
   isSameDay,
-  parseISO,
 } from "date-fns";
 import { ja } from "date-fns/locale";
+import {
+  calendarDateFromKey,
+  calendarDayKey,
+  eventOccursOn,
+  formatCalendarEventTime,
+  type EventDates,
+} from "@/src/utils/eventDates";
+
+type CalendarEvent = EventDates & {
+  id: string;
+  title: string;
+  category: string;
+  location: string;
+};
 
 const categoryColors: Record<string, string> = {
   festival: "bg-red-500",
@@ -28,18 +41,18 @@ const categoryColors: Record<string, string> = {
   other: "bg-slate-300",
 };
 
-export default function EventCalendar({ events }: { events: any[] }) {
-  const [currentMonth, setCurrentMonth] = useState(new Date());
-  const [selectedDate, setSelectedDate] = useState<Date | null>(new Date());
+export default function EventCalendar({ events, todayKey }: { events: CalendarEvent[]; todayKey: string }) {
+  const [currentMonth, setCurrentMonth] = useState(() => calendarDateFromKey(todayKey));
+  const [selectedDate, setSelectedDate] = useState<Date | null>(() => calendarDateFromKey(todayKey));
 
   const monthStart = startOfMonth(currentMonth);
   const monthEnd = endOfMonth(monthStart);
   const startDate = startOfWeek(monthStart);
   const endDate = endOfWeek(monthEnd);
 
-  // 🌟 修正ポイント1： parseISO に入れる前に e.start_at が存在するかチェックする
+  // 初日から最終日まで、両端を含む全日に表示。
   const selectedDateEvents = selectedDate
-    ? events.filter((e) => e.start_at && isSameDay(parseISO(e.start_at), selectedDate))
+    ? events.filter((e) => eventOccursOn(e, calendarDayKey(selectedDate)))
     : [];
 
   return (
@@ -78,16 +91,19 @@ export default function EventCalendar({ events }: { events: any[] }) {
             while (day <= endDate) {
               for (let i = 0; i < 7; i++) {
                 const cloneDay = day;
-                // 🌟 修正ポイント2： ここでも parseISO の前に e.start_at があるかチェック
-                const dayEvents = events.filter((e) => e.start_at && isSameDay(parseISO(e.start_at), cloneDay));
+                const cellKey = calendarDayKey(cloneDay);
+                const dayEvents = events.filter((e) => eventOccursOn(e, cellKey));
                 const isSelected = selectedDate && isSameDay(day, selectedDate);
-                const isToday = isSameDay(day, new Date());
+                const isToday = cellKey === todayKey;
 
                 days.push(
-                  <div
-                    key={day.toString()}
+                  <button
+                    type="button"
+                    key={cellKey}
+                    aria-label={`${cellKey} (${dayEvents.length}件)`}
+                    aria-pressed={Boolean(isSelected)}
                     onClick={() => setSelectedDate(cloneDay)}
-                    className={`relative aspect-square p-2 border border-slate-50 transition-all cursor-pointer group ${
+                    className={`relative aspect-square p-2 border border-slate-50 transition-all cursor-pointer group text-left ${
                       !isSameMonth(day, monthStart) ? "opacity-10" : "hover:bg-yellow-50"
                     } ${isSelected ? "bg-yellow-100/50" : ""}`}
                   >
@@ -98,12 +114,12 @@ export default function EventCalendar({ events }: { events: any[] }) {
                     >
                       {format(day, "d")}
                     </span>
-                    <div className="absolute bottom-2 left-0 right-0 flex justify-center gap-0.5">
+                    <span aria-hidden="true" className="absolute bottom-2 left-0 right-0 flex justify-center gap-0.5">
                       {dayEvents.slice(0, 3).map((e) => (
-                        <div key={e.id} className={`h-1 w-1 rounded-full ${categoryColors[e.category] || "bg-slate-200"}`} />
+                        <span key={e.id} className={`h-1 w-1 rounded-full ${categoryColors[e.category] || "bg-slate-200"}`} />
                       ))}
-                    </div>
-                  </div>
+                    </span>
+                  </button>
                 );
                 day = addDays(day, 1);
               }
@@ -124,10 +140,6 @@ export default function EventCalendar({ events }: { events: any[] }) {
         <div className="space-y-3">
           {selectedDateEvents.length > 0 ? (
             selectedDateEvents.map((event) => {
-              const isUTC = event.start_at.includes('Z') || event.start_at.includes('+');
-              const safeDateString = isUTC ? event.start_at : event.start_at + '+09:00';
-              const eventDate = new Date(safeDateString);
-
               return (
                 <Link 
                   href={`/events/${event.id}`} 
@@ -141,7 +153,7 @@ export default function EventCalendar({ events }: { events: any[] }) {
                     {event.title}
                   </p>
                   <p className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter">
-                    Time : {format(eventDate, "HH:mm")} / Loc : {event.location}
+                    Time : {formatCalendarEventTime(event)} / Loc : {event.location}
                   </p>
                 </Link>
               );
