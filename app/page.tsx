@@ -3,25 +3,24 @@ import { createSupabaseServerClient } from "@/src/utils/supabase/server";
 import EventCalendar from "@/components/EventCalendar";
 import SiteHeader from "@/components/SiteHeader";
 import { formatTimelineEventDate, isUpcomingOrOngoing, tokyoDayKey } from "@/src/utils/eventDates";
+import { filterEvents, readEventFilters } from "@/src/utils/eventFilters";
 
 // 爆速表示のための設定（1秒間はキャッシュを使い回し、裏で最新に更新する）
 export const revalidate = 1;
 
-export default async function Home(props: { searchParams: Promise<{ category?: string }> }) {
+export default async function Home(props: { searchParams: Promise<{ category?: string | string[]; area?: string | string[] }> }) {
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
 
   const searchParams = await props.searchParams;
-  const selectedCategory = searchParams.category;
+  const { category: selectedCategory, area: selectedArea } = readEventFilters(searchParams);
 
   // 1. すべてのイベントを取得（カレンダーには過去の記録も残すため全取得）
   const { data: allEventsData } = await supabase.from("events").select("*").order("start_at", { ascending: true });
   const allEvents = allEventsData || [];
   
-  // 2. 選択されたカテゴリで絞り込む
-  const filteredEvents = selectedCategory 
-    ? allEvents.filter(event => event.category === selectedCategory)
-    : allEvents;
+  // 2. 地区とカテゴリを同時に絞り込む（カレンダーとタイムラインに共通適用）
+  const filteredEvents = filterEvents(allEvents, { category: selectedCategory, area: selectedArea });
 
   // 開催期間が今日に重なるイベントもタイムラインに表示する（日本時間）。
   const todayKey = tokyoDayKey(new Date());
@@ -30,7 +29,7 @@ export default async function Home(props: { searchParams: Promise<{ category?: s
   return (
     <div className="min-h-screen bg-[#F8F9FA] text-slate-900 font-sans selection:bg-lime-300">
       {/* ハンバーガーメニュー付きのヘッダー */}
-      <SiteHeader user={user} selectedCategory={selectedCategory} />
+      <SiteHeader user={user} selectedCategory={selectedCategory} selectedArea={selectedArea} />
 
       <main className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-8 md:px-8 md:py-12">
         <div className="grid gap-8 lg:grid-cols-[1fr_1fr]">
